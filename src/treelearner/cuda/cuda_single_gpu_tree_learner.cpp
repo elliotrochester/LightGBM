@@ -636,8 +636,10 @@ void CUDASingleGPUTreeLearner::CheckSplitValid(
   CopyFromCUDADeviceToHost<data_size_t>(right_data_indices.data(),
     cuda_data_partition_->cuda_data_indices() + leaf_data_start_[right_leaf],
     leaf_num_data_[right_leaf], __FILE__, __LINE__);
-  double sum_left_gradients = 0.0f, sum_left_hessians = 0.0f;
-  double sum_right_gradients = 0.0f, sum_right_hessians = 0.0f;
+    
+  score_t sum_left_gradients = 0.0f, sum_left_hessians = 0.0f;
+  score_t sum_right_gradients = 0.0f, sum_right_hessians = 0.0f;
+  
   for (size_t i = 0; i < left_data_indices.size(); ++i) {
     const data_size_t index = left_data_indices[i];
     sum_left_gradients += host_gradients_[index];
@@ -649,10 +651,12 @@ void CUDASingleGPUTreeLearner::CheckSplitValid(
     sum_right_hessians += host_hessians_[index];
   }
   if (nccl_communicator_ != nullptr) {
-    sum_left_gradients = NCCLAllReduce<double>(sum_left_gradients, ncclFloat64, ncclSum, nccl_communicator_);
-    sum_left_hessians = NCCLAllReduce<double>(sum_left_hessians, ncclFloat64, ncclSum, nccl_communicator_);
-    sum_right_gradients = NCCLAllReduce<double>(sum_right_gradients, ncclFloat64, ncclSum, nccl_communicator_);
-    sum_right_hessians = NCCLAllReduce<double>(sum_right_hessians, ncclFloat64, ncclSum, nccl_communicator_);
+    ncclDataType_t nccl_score_t = (sizeof(score_t) == 8) ? ncclFloat64 : ncclFloat32;
+    
+    sum_left_gradients = NCCLAllReduce<score_t>(sum_left_gradients, nccl_score_t, ncclSum, nccl_communicator_);
+    sum_left_hessians = NCCLAllReduce<score_t>(sum_left_hessians, nccl_score_t, ncclSum, nccl_communicator_);
+    sum_right_gradients = NCCLAllReduce<score_t>(sum_right_gradients, nccl_score_t, ncclSum, nccl_communicator_);
+    sum_right_hessians = NCCLAllReduce<score_t>(sum_right_hessians, nccl_score_t, ncclSum, nccl_communicator_);
   }
   CHECK_LE(std::fabs(sum_left_gradients - leaf_sum_gradients_[left_leaf]), 1e-6f);
   CHECK_LE(std::fabs(sum_left_hessians - leaf_sum_hessians_[left_leaf]), 1e-6f);
@@ -709,11 +713,14 @@ void CUDASingleGPUTreeLearner::NCCLReduceHistogram() {
   } else {
     hist_t* smaller_leaf_hist_pointer = cuda_histogram_constructor_->cuda_hist_pointer() +
         leaf_to_hist_index_map_[smaller_leaf_index_] * num_total_bin_ * 2;
+        
+    ncclDataType_t nccl_hist_t = (sizeof(hist_t) == 8) ? ncclFloat64 : ncclFloat32;
+    
     NCCLAllReduce<hist_t>(
       smaller_leaf_hist_pointer,
       smaller_leaf_hist_pointer,
       static_cast<size_t>(num_total_bin_) * 2,
-      ncclFloat64,
+      nccl_hist_t, 
       ncclSum,
       nccl_communicator_,
       nccl_stream_);

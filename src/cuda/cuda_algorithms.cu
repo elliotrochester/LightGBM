@@ -131,9 +131,6 @@ void ShuffleReduceSumGlobal(const VAL_T* values, size_t n, REDUCE_T* block_buffe
   BlockReduceSum<REDUCE_T><<<1, GLOBAL_PREFIX_SUM_BLOCK_SIZE>>>(block_buffer, num_blocks);
 }
 
-template void ShuffleReduceSumGlobal<label_t, double>(const label_t* values, size_t n, double* block_buffer);
-template void ShuffleReduceSumGlobal<double, double>(const double* values, size_t n, double* block_buffer);
-
 template <typename VAL_T, typename REDUCE_T>
 __global__ void ShuffleReduceMinGlobalKernel(const VAL_T* values, const data_size_t num_value, REDUCE_T* block_buffer) {
   __shared__ REDUCE_T shared_buffer[WARPSIZE];
@@ -169,8 +166,6 @@ void ShuffleReduceMinGlobal(const VAL_T* values, size_t n, REDUCE_T* block_buffe
   ShuffleBlockReduceMin<REDUCE_T><<<1, GLOBAL_PREFIX_SUM_BLOCK_SIZE>>>(block_buffer, num_blocks);
 }
 
-template void ShuffleReduceMinGlobal<label_t, double>(const label_t* values, size_t n, double* block_buffer);
-
 template <typename VAL_T, typename REDUCE_T>
 __global__ void ShuffleReduceDotProdGlobalKernel(const VAL_T* values1, const VAL_T* values2, const data_size_t num_value, REDUCE_T* block_buffer) {
   __shared__ REDUCE_T shared_buffer[WARPSIZE];
@@ -190,8 +185,6 @@ void ShuffleReduceDotProdGlobal(const VAL_T* values1, const VAL_T* values2, size
   ShuffleReduceDotProdGlobalKernel<VAL_T, REDUCE_T><<<num_blocks, GLOBAL_PREFIX_SUM_BLOCK_SIZE>>>(values1, values2, num_value, block_buffer);
   BlockReduceSum<REDUCE_T><<<1, GLOBAL_PREFIX_SUM_BLOCK_SIZE>>>(block_buffer, num_blocks);
 }
-
-template void ShuffleReduceDotProdGlobal<label_t, double>(const label_t* values1, const label_t* values2, size_t n, double* block_buffer);
 
 template <typename INDEX_T, typename VAL_T, typename REDUCE_T>
 __global__ void GlobalInclusiveArgPrefixSumKernel(
@@ -248,8 +241,6 @@ void GlobalInclusiveArgPrefixSum(const INDEX_T* sorted_indices, const VAL_T* in_
     block_buffer, out_values, num_data);
   SynchronizeCUDADevice(__FILE__, __LINE__);
 }
-
-template void GlobalInclusiveArgPrefixSum<label_t, double, data_size_t>(const data_size_t* sorted_indices, const label_t* in_values, double* out_values, double* block_buffer, size_t n);
 
 template <typename VAL_T, typename INDEX_T, bool ASCENDING>
 __global__ void BitonicArgSortGlobalKernel(const VAL_T* values, INDEX_T* indices, const int num_total_data) {
@@ -426,21 +417,25 @@ void BitonicArgSortGlobalHelper(const VAL_T* values, INDEX_T* indices, const siz
   }
 }
 
+// --- ORIGINAL FP64 TEMPLATES (Required by Objective & Metric functions) ---
+template void ShuffleReduceSumGlobal<label_t, double>(const label_t* values, size_t n, double* block_buffer);
+template void ShuffleReduceSumGlobal<double, double>(const double* values, size_t n, double* block_buffer);
+template void ShuffleReduceMinGlobal<label_t, double>(const label_t* values, size_t n, double* block_buffer);
+template void ShuffleReduceDotProdGlobal<label_t, double>(const label_t* values1, const label_t* values2, size_t n, double* block_buffer);
+template void GlobalInclusiveArgPrefixSum<label_t, double, data_size_t>(const data_size_t* sorted_indices, const label_t* in_values, double* out_values, double* block_buffer, size_t n);
+
 template <>
 void BitonicArgSortGlobal<double, data_size_t, false>(const double* values, data_size_t* indices, const size_t len) {
   BitonicArgSortGlobalHelper<double, data_size_t, false>(values, indices, len);
 }
-
 template <>
 void BitonicArgSortGlobal<double, data_size_t, true>(const double* values, data_size_t* indices, const size_t len) {
   BitonicArgSortGlobalHelper<double, data_size_t, true>(values, indices, len);
 }
-
 template <>
 void BitonicArgSortGlobal<label_t, data_size_t, false>(const label_t* values, data_size_t* indices, const size_t len) {
   BitonicArgSortGlobalHelper<label_t, data_size_t, false>(values, indices, len);
 }
-
 template <>
 void BitonicArgSortGlobal<data_size_t, int, true>(const data_size_t* values, int* indices, const size_t len) {
   BitonicArgSortGlobalHelper<data_size_t, int, true>(values, indices, len);
